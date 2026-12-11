@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# 运行时数据：账号、卡库、卡图、日志
+data/
+
+# 打包产物
+dist/
+build/
+*.spec
+
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

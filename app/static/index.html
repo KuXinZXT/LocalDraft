@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>本地轮抓 · MTGA</title>
+<link rel="stylesheet" href="/static/style.css?v=9">
+</head>
+<body>
+<div id="app">
+
+  <!-- 登录 / 设置 -->
+  <section id="screen-login" class="screen">
+    <div class="login-card">
+      <h1>本地轮抓</h1>
+      <p class="muted">牌局来自 17Lands，卡面来自本地。</p>
+      <label>17Lands 邮箱<input id="email" type="email" autocomplete="username" placeholder="you@example.com"></label>
+      <label>密码<input id="password" type="password" autocomplete="current-password" placeholder="••••••••"></label>
+      <button id="btn-login" class="primary">登录并保存</button>
+      <button id="btn-demo" class="ghost" style="width:100%;margin-top:8px">先看看界面（本地预览，不用登录）</button>
+      <p id="login-msg" class="msg"></p>
+
+      <details class="cookie-box">
+        <summary>谷歌账号登录 / 密码登录不通过？用浏览器 Cookie</summary>
+        <p class="muted small">
+          浏览器打开并登录 17Lands → 按 F12 → Network → 刷新页面 → 点任意一个请求 →
+          复制 Request Headers 里 <code>Cookie:</code> 后面整行，粘到下面。
+        </p>
+        <textarea id="cookie" rows="4" placeholder="session=...; logged_in=true; ..."></textarea>
+        <button id="btn-cookie" class="ghost" style="width:100%;margin-top:8px">用 Cookie 登录</button>
+      </details>
+
+      <p class="muted small">账号密码只存在本机 <code>data/config.local.json</code>，密码用 Windows DPAPI 加密。</p>
+    </div>
+  </section>
+
+  <!-- 开局 -->
+  <section id="screen-home" class="screen">
+    <div class="home">
+      <div class="home-head">
+        <h1>开一局</h1>
+        <span id="account" class="muted small"></span>
+      </div>
+      <div class="row">
+        <label class="grow">系列
+          <select id="set-select"></select>
+        </label>
+        <label>赛制
+          <select id="format-select">
+            <option value="QuickDraft">快速轮抓</option>
+            <option value="PremierDraft">竞技轮抓</option>
+            <option value="TradDraft">传统轮抓</option>
+          </select>
+        </label>
+      </div>
+      <div class="row">
+        <button id="btn-start" class="primary grow">开始轮抓</button>
+        <button id="btn-import" class="ghost">导入这个系列</button>
+      </div>
+      <p id="home-msg" class="msg"></p>
+      <div id="set-info" class="muted small"></div>
+      <div class="spacer"></div>
+      <h2>继续未完成的局</h2>
+      <div id="resume" class="recent"></div>
+      <h2>最近</h2>
+      <div id="recent" class="recent"></div>
+    </div>
+  </section>
+
+  <!-- 抓牌 -->
+  <section id="screen-draft" class="screen">
+    <header class="bar">
+      <div class="bar-left">
+        <span id="draft-title" class="title"></span>
+        <span id="draft-sub" class="muted small"></span>
+      </div>
+      <div class="bar-right">
+        <span class="muted small hint">1–9 / 0 选牌 · 方向键移动 · 回车确认</span>
+        <div class="zoomctl">
+          <button id="btn-zout" title="缩小卡面">−</button>
+          <button id="btn-zin" title="放大卡面">+</button>
+        </div>
+        <button id="btn-quit" class="ghost small">退出本局</button>
+      </div>
+    </header>
+    <main class="draft-main">
+      <div id="pack" class="pack"></div>
+      <aside id="side" class="side">
+        <div class="side-head">
+          <span>牌池</span><span id="pool-count" class="muted"></span>
+        </div>
+        <div id="curve" class="curve"></div>
+        <div id="colors" class="colors"></div>
+        <div id="pool" class="pool"></div>
+      </aside>
+    </main>
+    <footer id="log" class="log"></footer>
+  </section>
+
+  <!-- 构筑 -->
+  <section id="screen-deck" class="screen">
+    <header class="bar">
+      <div class="bar-left">
+        <span class="title">构筑</span>
+        <span id="deck-sub" class="muted small"></span>
+      </div>
+      <div class="bar-right">
+        <button id="btn-auto" class="ghost small">自动构筑</button>
+        <button id="btn-home" class="ghost small">回到开局</button>
+      </div>
+    </header>
+    <main class="deck-main">
+      <div id="deck-piles" class="deck-piles"></div>
+    </main>
+  </section>
+
+</div>
+
+<div id="toast" class="toast hidden"></div>
+<div id="inspector" class="inspector hidden"></div>
+
+<!-- 放大预览 -->
+<div id="zoom" class="zoom hidden"><img id="zoom-img" alt=""></div>
+
+<script src="/static/app.js?v=9"></script>
+</body>
+</html>
