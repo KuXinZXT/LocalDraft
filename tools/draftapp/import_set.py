@@ -9,18 +9,49 @@
 from __future__ import annotations
 
 import argparse
+import datetime
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]      # tools/draftapp/ -> 项目根
 sys.path.insert(0, str(ROOT))
 
-from app import images, l17, sbwsz, store  # noqa: E402
+import requests  # noqa: E402
+
+from app import config, images, sbwsz, store  # noqa: E402
+
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/158.0.0.0 Safari/537.36"
 
 
 def fetch_ratings(set_code: str, fmt: str, days: int = 90) -> list[dict]:
-    """保留这个别名，方便脚本里直接调用；实现只有一份，在 app/l17.py。"""
-    return l17.fetch_ratings(set_code, fmt, days)
+    end = datetime.date.today()
+    start = end - datetime.timedelta(days=days)
+    r = requests.get("https://www.17lands.com/api/card_data", params={
+        "expansion": set_code.upper(), "event_type": fmt,
+        "start_date": start.isoformat(), "end_date": end.isoformat(),
+    }, headers={"User-Agent": UA, "Accept": "application/json"}, timeout=90)
+    r.raise_for_status()
+    payload = r.json()
+    rows = payload.get("data") if isinstance(payload, dict) else payload
+    out = []
+    for row in rows or []:
+        out.append({
+            "name": row.get("name"),
+            "uuid": (row.get("url") or "").split("/")[-1].split(".")[0].lower() or None,
+            "color": row.get("color"),
+            "rarity": row.get("rarity"),
+            "ever_drawn_win_rate": row.get("ever_drawn_win_rate"),
+            "opening_hand_win_rate": row.get("opening_hand_win_rate"),
+            "drawn_win_rate": row.get("drawn_win_rate"),
+            "drawn_improvement_win_rate": row.get("drawn_improvement_win_rate"),
+            "avg_seen": row.get("avg_seen"),
+            "avg_pick": row.get("avg_pick"),
+            "pick_count": row.get("pick_count"),
+            "seen_count": row.get("seen_count"),
+            "game_count": row.get("game_count"),
+            "play_rate": row.get("play_rate"),
+        })
+    return out
 
 
 def main() -> int:

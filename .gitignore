@@ -1,17 +1,40 @@
+# 环境与缓存
+.venv/
 __pycache__/
 *.py[cod]
-.venv/
-venv/
 
-# 运行时数据：账号、卡库、卡图、日志
-data/
-
-# 打包产物
-dist/
+# 构建中间产物
+work/
 build/
-*.spec
+*.spec.bak
 
+# 运行时会变化的数据（含账号凭据，绝不入库）
+data/config.local.json
+data/app.log
+data/draft.db
+data/cards/
+data/drafts/
+data/game_history/
+data/17lands/
+data/collection.json
+
+# 可重建的产物
+artifacts/
+dist/
+
+# 第三方运行时与只读输入（体积大，不入库；本机文件保留）
+assets/
+tools/bin/
+_MEI*/
+extensions/17lands-zh/_patchwork/
+
+# 沙箱/工具运行输出
+.dsh-acl-out/
+.tmp_*
+testtmp/
+
+# 编辑器
+.vscode/
+.idea/
 .DS_Store
 Thumbs.db
-.idea/
-.vscode/

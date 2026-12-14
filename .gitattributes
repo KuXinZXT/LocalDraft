@@ -1,7 +1,24 @@
+# 仓库内统一按 LF 存储，Windows 本地按 CRLF 检出。
 * text=auto
-*.py text eol=lf
-*.js text eol=lf
-*.css text eol=lf
-*.html text eol=lf
-*.md text eol=lf
-*.webp binary
+
+*.py    text eol=lf
+*.md    text eol=lf
+*.json  text eol=lf
+*.js    text eol=lf
+*.css   text eol=lf
+*.html  text eol=lf
+*.patch text eol=lf
+*.spec  text eol=lf
+
+# Windows 批处理必须是 CRLF，否则 cmd 解析会出问题。
+*.cmd   text eol=crlf
+*.bat   text eol=crlf
+
+# 图片与二进制不参与换行转换。
+*.webp  binary
+*.png   binary
+*.jpg   binary
+*.zip   binary
+*.mtga  binary
+*.jar   binary
+*.apk   binary

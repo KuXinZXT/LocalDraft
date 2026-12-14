@@ -10,11 +10,12 @@ import mimetypes
 import random
 import threading
 import traceback
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import config, images, l17, sbwsz, store
+from . import config, images, l17, sbwsz, store, mock_history
 
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
@@ -321,6 +322,24 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/", "/index.html"):
             return self._serve_static("/static/index.html")
 
+        if path == "/api/window":
+            # 持续连接随窗口销毁而断开，后台标签页的定时器限速不会影响退出判断。
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            with _lock:
+                windows.add(self)
+            try:
+                while True:
+                    self.wfile.write(b": alive\n\n")
+                    time.sleep(1)
+            except OSError:
+                return
+            finally:
+                with _lock:
+                    windows.discard(self)
+
         if path == "/api/state":
             client = get_client()
             st = (client.status() if (client.email or client.cookie)
@@ -366,19 +385,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True, "status": STATE["importing"].get(code) or {"running": False}})
 
         if path == "/api/history":
-            try:
-                raw = get_client().history()
-            except Exception as exc:
-                return self._json({"ok": False, "error": str(exc), "history": []}, 200)
-            rows = []
-            for h in raw or []:
-                rows.append({
-                    "draft_id": h.get("link_uuid"),
-                    "set": h.get("expansion"),
-                    "created_at": h.get("created_at"),
-                    "completed": bool(h.get("completed_at")),
-                    "completed_at": h.get("completed_at"),
-                })
+            rows = (mock_history.cached_history() if "offline" in qs
+                    else mock_history.history(get_client().history()))
             return self._json({"ok": True, "history": rows})
 
         if path == "/api/drafts":
@@ -386,7 +394,9 @@ class Handler(BaseHTTPRequestHandler):
 
         if path.startswith("/api/draft/") and path.endswith("/replay"):
             draft_id = path.split("/")[3]
-            data = get_client().replay(draft_id)
+            data = mock_history.replay(draft_id, get_client, enrich_card,
+                                       qs.get("created", [""])[0], qs.get("format", [None])[0],
+                                       offline="offline" in qs)
             return self._json({"ok": True, "replay": data})
 
         return self._error(FileNotFoundError(f"没有这个路径：{path}"), 404)
@@ -434,6 +444,7 @@ class Handler(BaseHTTPRequestHandler):
                     "pack": pack, "pool": [], "picks": [], "info": info,
                     "finished": not pack,
                 }
+            store.set_meta("format:" + res["draft_id"], fmt)
             config.update_setting("last_set", set_code)
             return self._json({"ok": True, "draft": draft_view()})
 
@@ -547,8 +558,20 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, target.read_bytes(), "image/webp", cache="public, max-age=604800")
 
 
-def serve(port: int = 17317) -> None:
+windows = set()
+
+
+def has_windows():
+    with _lock:
+        return bool(windows)
+
+
+def create_server(port):
     store.init()
-    httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+
+
+def serve(port: int = 17317) -> None:
+    httpd = create_server(port)
     print(f"本地轮抓已启动：http://127.0.0.1:{port}", flush=True)
     httpd.serve_forever()

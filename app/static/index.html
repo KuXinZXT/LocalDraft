@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>本地轮抓 · MTGA</title>
-<link rel="stylesheet" href="/static/style.css?v=9">
+<link rel="stylesheet" href="/static/style.css?v=10">
 </head>
 <body>
 <div id="app">
@@ -18,6 +18,7 @@
       <label>密码<input id="password" type="password" autocomplete="current-password" placeholder="••••••••"></label>
       <button id="btn-login" class="primary">登录并保存</button>
       <button id="btn-demo" class="ghost" style="width:100%;margin-top:8px">先看看界面（本地预览，不用登录）</button>
+      <button id="offline" class="ghost">查看本机回放</button>
       <p id="login-msg" class="msg"></p>
 
       <details class="cookie-box">
@@ -37,7 +38,7 @@
   <!-- 开局 -->
   <section id="screen-home" class="screen">
     <div class="home">
-      <div class="home-head">
+      <div id="setup"><div class="home-head">
         <h1>开一局</h1>
         <span id="account" class="muted small"></span>
       </div>
@@ -60,9 +61,25 @@
       <p id="home-msg" class="msg"></p>
       <div id="set-info" class="muted small"></div>
       <div class="spacer"></div>
-      <h2>继续未完成的局</h2>
+      </div>
+      <div class="history-head">
+        <strong id="source">17Lands · 模拟轮抓</strong>
+        <button id="local-history" class="small ghost">本机回放</button>
+        <button id="refresh" class="small">刷新</button>
+      </div>
+      <div id="filters">
+        <select id="series" aria-label="系列"></select>
+        <select id="event" aria-label="赛制"></select>
+        <select id="status" aria-label="状态"><option value="">全部状态</option><option value="open">未完成</option><option value="done">已完成</option></select>
+        <label>从<input id="from" type="date"></label><label>至<input id="to" type="date"></label>
+        <button class="small ghost" id="reset">重置</button>
+      </div>
       <div id="resume" class="recent"></div>
-      <h2>最近</h2>
+      <div class="pager">
+        <span class="muted small" id="total"></span>
+        <button class="small" id="prev">上一页</button><button class="small" id="next">下一页</button>
+      </div>
+      <h2 id="recent-title">本地构筑记录</h2>
       <div id="recent" class="recent"></div>
     </div>
   </section>
@@ -83,6 +100,13 @@
         <button id="btn-quit" class="ghost small">退出本局</button>
       </div>
     </header>
+    <nav id="timeline" hidden>
+      <button id="back" class="small">← 上一抓</button>
+      <select id="jump" aria-label="跳到指定包"></select>
+      <input type="range" min="0" id="seek" aria-label="回放进度">
+      <span id="progress"></span>
+      <button id="forward" class="small">下一抓 →</button>
+    </nav>
     <main class="draft-main">
       <div id="pack" class="pack"></div>
       <aside id="side" class="side">
@@ -94,6 +118,7 @@
         <div id="pool" class="pool"></div>
       </aside>
     </main>
+    <div id="missing" hidden></div>
     <footer id="log" class="log"></footer>
   </section>
 
@@ -122,6 +147,7 @@
 <!-- 放大预览 -->
 <div id="zoom" class="zoom hidden"><img id="zoom-img" alt=""></div>
 
-<script src="/static/app.js?v=9"></script>
+<script src="/static/app.js?v=10"></script>
+<script src="/static/history.js?v=10"></script>
 </body>
 </html>

@@ -26,6 +26,7 @@ function zoomStep(dir) {
   if (next === S.cardW) return;
   S.cardW = next;
   localStorage.setItem('cardW', String(next));
+  hideInspector();
   $('pack').style.setProperty('--card-w', next + 'px');
 }
 
@@ -51,11 +52,14 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 /* ------------------------------------------------------------------ 启动 */
 
 async function boot() {
+  show('login');
+  $('login-msg').textContent = '正在检查登录状态，也可直接查看本机回放。';
   const st = await api('/api/state');
   S.account = st.account || {};
   S.settings = st.settings || {};
   S.sets = st.sets || [];
 
+  if (S.screen !== 'login') return;
   if (!S.account.has_password && !S.account.has_cookie) {
     return showLogin('第一次使用，填一次 17Lands 账号，或用浏览器 Cookie。');
   }
@@ -65,19 +69,22 @@ async function boot() {
       await api('/api/login', {});
       S.account.logged_in = true;
     } catch (e) {
+      if (S.screen !== 'login') return;
       return showLogin(`自动登录失败：${e.message}`);
     }
   }
-  await showHome();
+  if (S.screen === "login") await showHome();
 }
 
 function show(screen) {
+  hideInspector();
   S.screen = screen;
   for (const el of document.querySelectorAll('.screen')) el.classList.remove('active');
   $(`screen-${screen}`).classList.add('active');
 }
 
 function showLogin(msg) {
+  S.account.logged_in = false;
   show('login');
   $('email').value = S.account.email || '';
   $('login-msg').textContent = msg || '';
@@ -147,6 +154,8 @@ $('btn-cookie').addEventListener('click', async () => {
 
 async function showHome() {
   show('home');
+  $('btn-start').disabled = true;
+  loadHistory(false);
   $('account').textContent = S.account.email ? `${S.account.email} · 已登录` : '';
   const st = await api('/api/state');
   S.sets = st.sets || [];
@@ -168,33 +177,15 @@ async function showHome() {
 
   $('format-select').value = S.settings.format || 'QuickDraft';
   renderSetInfo();
+  $('btn-start').disabled = S.busy;
   renderRecent();
-  renderResume();
-}
 
-async function renderResume() {
-  const box = $('resume');
-  try {
-    const d = await api('/api/history');
-    const rows = (d.history || []).filter((r) => !r.completed);
-    box.innerHTML = rows.length
-      ? rows.map((r) => `<div class="recent-item">
-          <span>${esc(r.set)} · ${esc((r.created_at || '').slice(0, 16))}</span>
-          <button class="ghost small" data-id="${esc(r.draft_id)}" data-set="${esc(r.set)}">继续</button>
-        </div>`).join('')
-      : '<div class="muted small">没有未完成的对局。</div>';
-    for (const b of box.querySelectorAll('button')) {
-      b.addEventListener('click', () => resumeDraft(b.dataset.id, b.dataset.set, b));
-    }
-  } catch (e) {
-    box.innerHTML = `<div class="muted small">读不到历史：${esc(e.message)}</div>`;
-  }
 }
 
 async function resumeDraft(draftId, setCode, btn) {
   if (btn) { btn.disabled = true; btn.textContent = '读取中…'; }
   try {
-    const r = await api('/api/draft/resume', { draft_id: draftId, set: setCode });
+    const r = await api('/api/draft/resume', { draft_id: draftId, set: setCode, format: btn.dataset.format });
     S.draft = r.draft;
     enterDraft();
   } catch (e) {
@@ -260,7 +251,7 @@ $('btn-start').addEventListener('click', async () => {
   const msg = $('home-msg');
   msg.className = 'msg';
   msg.textContent = '建局中…';
-  $('btn-start').disabled = true;
+  S.busy = $('btn-start').disabled = true;
   try {
     const r = await api('/api/draft/new', { set, format });
     S.draft = r.draft;
@@ -270,7 +261,7 @@ $('btn-start').addEventListener('click', async () => {
   } catch (e) {
     msg.textContent = e.message;
   } finally {
-    $('btn-start').disabled = false;
+    S.busy = $('btn-start').disabled = false;
   }
 });
 
@@ -307,7 +298,7 @@ function wrClass(v) {
 function cardHTML(c, i) {
   const wr = (c.stats || {}).gihwr;
   return `<div class="card${i === S.focus ? ' focus' : ''}" data-i="${i}"
-    style="animation-delay:${Math.min(i, 14) * 10}ms">
+    tabindex="0" style="animation-delay:${Math.min(i, 14) * 10}ms">
     <div class="art"><div class="flipwrap">
       <div class="face front">${cardImg(c)}</div>
       <div class="face back"></div>
@@ -319,11 +310,7 @@ function cardHTML(c, i) {
 function renderDraft() {
   const d = S.draft;
   if (!d) return;
-  const packNo = (d.pack_number ?? 0) + 1;
-  const pickNo = (d.pick_number ?? 0) + 1;
-  $('draft-title').textContent = `${d.set} · 第 ${packNo} 包 · 第 ${pickNo} 抓`;
-  $('draft-sub').textContent = d.pack.length ? `包内 ${d.pack.length} 张` : '';
-
+  renderHeading(d);
   const pack = $('pack');
   pack.style.setProperty('--card-w', S.cardW + 'px');
   pack.innerHTML = d.pack.map((c, i) => cardHTML(c, i)).join('');
@@ -331,6 +318,14 @@ function renderDraft() {
 
   renderSide();
   renderFooter();
+}
+
+function renderHeading(d) {
+  const packNo = (d.pack_number ?? 0) + 1;
+  const pickNo = (d.pick_number ?? 0) + 1;
+  $('draft-title').textContent = `${d.set} · 第 ${packNo} 包 · 第 ${pickNo} 抓`;
+  $('draft-sub').textContent = d.pack.length ? `包内 ${d.pack.length} 张` : '';
+
 }
 
 function bindCards() {
@@ -344,7 +339,16 @@ function bindCards() {
       S._insp = setTimeout(() => showInspector(S.draft.pack[idx], el), 170);
     });
     el.addEventListener('mouseleave', hideInspector);
-    bindDrag(el, idx);
+    el.onfocus = () => {
+      if (!S.review) {
+        S.focus = idx;
+        pack.querySelector('.focus')?.classList.remove('focus');
+        el.classList.add('focus');
+      }
+      if (el.matches(':focus-visible')) showInspector(S.draft.pack[idx], el);
+    };
+    el.onblur = hideInspector;
+    if (!S.review) bindDrag(el, idx);
   }
 }
 
@@ -420,6 +424,7 @@ function showInspector(card, el) {
     ${cardImg(card)}
     <div class="ttl">${esc(card.name_zh || card.name)}</div>
     <div class="sub">${esc(card.type_zh || (card.types || []).join(' '))} · ${esc(card.rarity || '')}</div>
+    <div class="rules">${esc(card.oracle_zh || card.oracle_text)}</div>
     <table>
       <tr><td class="k">上手胜率 GIHWR</td><td class="v ${wrClass(st.gihwr)}">${pct(st.gihwr)}</td></tr>
       <tr><td class="k">起手胜率 OH WR</td><td class="v">${pct(st.ohwr)}</td></tr>
@@ -433,7 +438,7 @@ function showInspector(card, el) {
   box.classList.remove('hidden');
 
   const r = el.getBoundingClientRect();
-  const w = 300;
+  const w = box.offsetWidth;
   const h = box.offsetHeight;
   let left = r.right + 14;
   if (left + w > window.innerWidth - 8) left = r.left - w - 14;
@@ -478,15 +483,16 @@ function renderSide() {
     const colors = c.colors || '';
     const col = colors.length === 1 ? `var(--${COLOR_VAR[colors] || 'muted'})`
       : (colors.length > 1 ? 'var(--gold)' : 'var(--line)');
-    return `<div class="prow" data-pi="${i}" style="--c:${col}" title="${esc(c.name_zh || c.name)}">
+    return `<div class="prow" tabindex="0" data-pi="${i}" style="--c:${col}">
+      ${cardImg(c, "thumb")}
       <span class="cmc">${c.cmc ?? '–'}</span>
       <span class="nm">${esc(c.name_zh || c.name)}</span>
     </div>`;
   }).join('');
   for (const el of $('pool').querySelectorAll('.prow')) {
     const card = pool[+el.dataset.pi];
-    el.addEventListener('mouseenter', () => zoom(card));
-    el.addEventListener('mouseleave', unzoom);
+    el.onmouseenter = el.onfocus = () => showInspector(card, el);
+    el.onmouseleave = el.onblur = hideInspector;
   }
 }
 
@@ -516,7 +522,7 @@ function renderFooter() {
     </div>`;
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
 /** 新包到达：先摆 n 张卡背，等数据回来再一张张翻面 */
 function renderBacks(n) {
@@ -532,7 +538,7 @@ function renderBacks(n) {
     </div>`).join('');
 }
 
-async function revealPack(cards) {
+function revealPack(cards) {
   const nodes = [...$('pack').querySelectorAll('.card.facedown')];
   cards.forEach((c, i) => {
     const el = nodes[i];
@@ -541,95 +547,64 @@ async function revealPack(cards) {
     el.querySelector('.face.front').innerHTML = cardImg(c);
     el.querySelector('.foot').innerHTML =
       `<span class="wr ${wrClass(wr)}">${wr == null ? '—' : (wr * 100).toFixed(1) + '%'}</span>`;
-    setTimeout(() => el.classList.remove('facedown'), i * 26);
+    el.tabIndex = 0;
+    el.querySelector('.flipwrap').style.transitionDelay = reduced.matches ? '0ms' : i * 6 + 'ms';
+    el.classList.remove('facedown');
   });
-  await sleep(cards.length * 26 + 340);
+  nodes[0]?.classList.add("focus");
   bindCards();
 }
 
+function flyToPool(source, target) {
+  if (!source || !target || reduced.matches) return;
+  const a = source.getBoundingClientRect();
+  const b = target.getBoundingClientRect();
+  const ghost = source.cloneNode();
+  Object.assign(ghost.style, {position:'fixed', pointerEvents:'none', zIndex:50,
+    left:a.left+'px', top:a.top+'px', width:a.width+'px', height:a.height+'px',
+    transformOrigin:'top left', borderRadius:'6px'});
+  document.body.append(ghost);
+  const end = `translate(${b.left-a.left}px,${b.top-a.top}px) scale(${b.width/a.width},${b.height/a.height})`;
+  ghost.animate([{transform:'none'}, {transform:end, opacity:.4}],
+    {duration:240, easing:'ease-out'}).onfinish = () => ghost.remove();
+}
+
 async function pickAt(i) {
-  if (S.busy || !S.draft) return;
-  const card = S.draft.pack[i];
-  if (!card) return;
+  if (S.busy || S.review || !S.draft?.pack[i]) return;
   S.busy = true;
   hideInspector();
-
-  const snapshot = JSON.parse(JSON.stringify(S.draft));
-  const req = api('/api/draft/pick', { card });
+  const snapshot = S.draft;
+  const card = snapshot.pack[i];
   const pack = $('pack');
-  const el = pack.querySelector(`.card[data-i="${i}"]`);
-  const nextCount = Math.max(0, S.draft.pack.length - 1);
-
-  // 1. 选中的牌飞进右侧牌池
-  if (el) {
-    el.classList.add('taking');
-    await sleep(50);
-    const r = el.getBoundingClientRect();
-    const target = $('pool').getBoundingClientRect();
-    el.classList.remove('taking');
-    el.style.position = 'fixed';
-    el.style.left = `${r.left}px`;
-    el.style.top = `${r.top}px`;
-    el.style.width = `${r.width}px`;
-    el.style.height = `${r.height}px`;
-    el.style.margin = '0';
-    el.classList.add('flying');
-    el.style.transform = 'none';
-    void el.offsetWidth;
-    el.style.transform = `translate(${target.left + 60 - r.left}px, ${target.top + 40 - r.top}px) scale(.16)`;
-    el.style.opacity = '0';
-  }
-
-  // 2. 其余牌向左退走
-  [...pack.querySelectorAll('.card')].filter((n) => n !== el).forEach((n, k) => {
-    n.style.transition = 'transform .18s ease, opacity .18s ease';
-    n.style.transitionDelay = `${k * 4}ms`;
-    n.style.transform = 'translateX(-30px)';
-    n.style.opacity = '0';
-  });
-
-  // 3. 牌池先乐观更新
-  S.draft.pack.splice(i, 1);
-  S.draft.pool.push(card);
-  renderSide();
-  renderFooter();
-
-  await sleep(220);
-  if (el) el.remove();
-
-  // 4. 整包卡背先到位，接口回来再翻面
-  if (nextCount > 0) renderBacks(nextCount);
-
-  let r = null;
-  let err = null;
+  const source = pack.querySelector(`[data-i="${i}"] img`);
+  const count = snapshot.pack.length - 1;
+  $('btn-quit').disabled = true;
   try {
-    r = await req;
+    const request = api('/api/draft/pick', { card });
+    S.draft = {...snapshot, pool:[...snapshot.pool, card]};
+    renderSide();
+    renderFooter();
+    const row = $('pool').querySelector(`[data-pi="${snapshot.pool.length}"]`);
+    row.classList.add('latest');
+    row.scrollIntoView({block:'nearest'});
+    flyToPool(source, row.querySelector('img'));
+    pack.scrollTop = 0;
+    renderBacks(count);
+    $('draft-sub').textContent = '正在传包…';
+    const result = await request;
+    S.draft = result.draft;
+    S.focus = 0;
+    if (S.draft.finished) return enterDeck();
+    if (S.draft.pack.length !== count || reduced.matches) return renderDraft();
+    renderHeading(S.draft);
+    revealPack(S.draft.pack);
   } catch (e) {
-    err = e;
-  }
-
-  if (err) {
     S.draft = snapshot;
     renderDraft();
-    toast('选牌失败：' + err.message);
-    S.busy = false;
-    return;
+    toast('选牌失败：' + e.message);
+  } finally {
+    S.busy = $('btn-quit').disabled = false;
   }
-
-  S.draft = r.draft;
-  S.focus = 0;
-  if (S.draft.finished) {
-    renderDraft();
-    enterDeck();
-    S.busy = false;
-    return;
-  }
-  if (S.draft.pack.length !== nextCount) {
-    renderDraft();
-  } else {
-    await revealPack(S.draft.pack);
-  }
-  S.busy = false;
 }
 
 function toast(msg) {
@@ -641,20 +616,23 @@ function toast(msg) {
 }
 
 document.addEventListener('keydown', (e) => {
-  if (S.screen !== 'draft' || S.busy || !S.draft) return;
+  if (S.screen !== 'draft' || S.review || S.busy || !S.draft || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.key === 'Enter' && e.target.closest('button,.prow')) return;
+  if (e.repeat && !e.key.startsWith('Arrow')) return;
   const n = S.draft.pack.length;
   if (!n) return;
   if (e.key >= '1' && e.key <= '9') { pickAt(+e.key - 1); e.preventDefault(); return; }
   if (e.key === '0') { pickAt(9); e.preventDefault(); return; }
   if (e.key === '-') { pickAt(10); e.preventDefault(); return; }
   if (e.key === '=') { pickAt(11); e.preventDefault(); return; }
-  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { S.focus = (S.focus + 1) % n; renderDraft(); e.preventDefault(); }
-  if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { S.focus = (S.focus - 1 + n) % n; renderDraft(); e.preventDefault(); }
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { S.focus = (S.focus + 1) % n; $('pack').children[S.focus].focus(); e.preventDefault(); }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { S.focus = (S.focus - 1 + n) % n; $('pack').children[S.focus].focus(); e.preventDefault(); }
   if (e.key === 'Enter') { pickAt(S.focus); e.preventDefault(); }
 });
 
 $('btn-quit').addEventListener('click', async () => {
-  if (!confirm('放弃本局？已抓的牌不会保存。')) return;
+  if (S.review) return closeReview();
+  if (S.busy || !confirm(S.draft.demo ? '退出本地预览？' : '退出本局？之后可从历史继续。')) return;
   await api('/api/draft/abandon', {}).catch(() => {});
   S.draft = null;
   await showHome();
@@ -829,6 +807,11 @@ function unzoom() {
 
 /* ------------------------------------------------------------------ 启动 */
 
-boot().catch((e) => {
-  showLogin('启动失败：' + e.message);
-});
+window.addEventListener('DOMContentLoaded', () => boot().catch((e) => {
+  if (S.screen === 'login') showLogin('启动失败：' + e.message);
+}));
+
+// 窗口关闭时浏览器会释放连接。
+let windowStream;
+window.addEventListener('pageshow', () => { windowStream = new EventSource('/api/window'); });
+window.addEventListener('pagehide', () => windowStream?.close());

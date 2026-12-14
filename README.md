@@ -65,19 +65,24 @@ python -m venv .venv
 
 ```
 app/
-  config.py     账号与设置（DPAPI 加密）
-  l17.py        17Lands 客户端：登录 + 模拟轮抽状态机 + 评级
-  sbwsz.py      中文卡库适配
-  store.py      SQLite 存储
-  images.py     卡图批量下载
-  server.py     本地 HTTP 服务
-  static/       界面（原生 HTML/CSS/JS，无构建）
-run.py          启动器
-tools/          导入系列、开局探针、便携包组装
-docs/           架构说明、接口备忘
+  config.py        账号与设置（DPAPI 加密）
+  l17.py           17Lands 客户端：登录 + 模拟轮抽状态机 + 评级 + 对局历史
+  sbwsz.py         中文卡库适配
+  store.py         SQLite 存储
+  images.py        卡图批量下载
+  mock_history.py  历史列表、逐抓回放翻译、按局缓存
+  server.py        本地 HTTP 服务（含 SSE 窗口存活检测）
+  static/          界面（原生 HTML/CSS/JS，无构建）
+run.py              启动器
+launcher.py         PyInstaller 打包入口（行为同 run.py）
+tools/draftapp/     导入系列、开局探针、对局复盘、便携包组装
+packaging/          PyInstaller 打包配方
+tests/              单元测试（unittest）
+docs/               架构说明、接口备忘、使用说明
 ```
 
 细节见 [架构说明](docs/architecture.md) 和 [17Lands 接口备忘](docs/17lands-api.md)。
+上手步骤与常见问题见 [使用说明](docs/使用说明.md)。
 
 ## 已知限制
 
@@ -85,6 +90,16 @@ docs/           架构说明、接口备忘
 - 断网时不能开局或继续对局，但已导入的卡面可以离线浏览。
 - 卡背是程序生成的六种皮肤，不是官方套牌套。
 - 少数特殊嘉宾卡没有中文版，会降级用 17Lands 的英文图。
+
+## 更新记录（2026-12-14）
+
+- **逐抓回放**：首页每局可「逐抓回放」，左右键 / 进度条 / 包号跳转，高亮当时的选择；右侧牌池与缺牌按座位推算，已扣除自己前几圈拿走的牌。
+- **本机回放**：登录页或首页可离线浏览本机缓存的全部回放，断网也能复盘；缓存在 `data/drafts/`，只有点开某局时才下载并落盘。
+- **历史筛选与分页**：按系列、赛制、状态、起止日期筛选，每页 8 局；17Lands 未提供赛制时回退本地开局记录，缺失显示「未知」。
+- **本地预览**：不用登录即可用本地卡表发牌看界面。
+- **窗口存活改用 SSE**：`/api/window` 长连接代替定时心跳，关掉最后一个窗口约 5 秒后退出，不受后台标签页定时器限速影响。
+- **打包**：`packaging/本地轮抓.spec` 打出单文件 exe；`tools/draftapp/make_portable.py` 组装便携包（不含凭据）。
+- **测试**：`tests/` 下 unittest 覆盖回放翻译与缓存、对局历史归一化。
 
 ## 说明
 

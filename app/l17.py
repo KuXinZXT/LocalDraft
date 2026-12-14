@@ -13,6 +13,9 @@
   选牌      POST /data/site_draft_make_pick  {draft_id, card_id}
                  返回 {available, pack_number, pick_number}
   整局回放  GET  /data/site_draft_replay?draft_id=<uuid>
+  实战历史  GET  /data/user_game_list
+  实战信息  GET  /data/history_info/?draft_id=...&match_index=...&game_index=...
+  实战回放  GET  /data/history?history_path=<history_path>
 """
 from __future__ import annotations
 
@@ -140,6 +143,51 @@ class Client:
 
     def history(self) -> list:
         return self._json("GET", "/data/site_draft_history")
+
+    def game_history(self) -> dict:
+        """读取 Game History 页面使用的近期实战记录。"""
+        return self._json("GET", "/data/user_game_list")
+
+    def game_history_info(self, draft_id: str, match_index: int, game_index: int) -> dict:
+        """读取一局实战的元数据、牌组和服务端回放路径。"""
+        return self._json(
+            "GET", "/data/history_info/",
+            params={"draft_id": draft_id, "match_index": match_index, "game_index": game_index},
+        )
+
+    def game_history_replay(self, history_path: str) -> dict:
+        """读取 17Lands 分享回放。分享历史路径可匿名读取。"""
+        try:
+            response = self.s.get(
+                BASE + "/data/history",
+                params={"history_path": history_path},
+                timeout=60,
+            )
+        except requests.RequestException as exc:
+            raise L17Error(f"读取实战回放失败：{exc}") from exc
+        if not _is_json(response):
+            raise L17Error("实战回放返回的不是 JSON")
+        if response.status_code >= 400:
+            raise L17Error(f"实战回放 -> HTTP {response.status_code}：{_short(response.text)}")
+        return response.json()
+
+    def card_data(self, ids: list[int | str]) -> dict:
+        """按回放中出现的 MTGA grpId 查询卡牌名称。"""
+        if not ids:
+            return {}
+        try:
+            response = self.s.get(
+                BASE + "/data/cards",
+                params={"ids": ",".join(map(str, ids))},
+                timeout=60,
+            )
+        except requests.RequestException as exc:
+            raise L17Error(f"读取实战卡牌信息失败：{exc}") from exc
+        if not _is_json(response):
+            raise L17Error("实战卡牌信息返回的不是 JSON")
+        if response.status_code >= 400:
+            raise L17Error(f"实战卡牌信息 -> HTTP {response.status_code}：{_short(response.text)}")
+        return response.json()
 
     def new_draft(self, set_code: str) -> dict:
         """开一局。GET /data/site_draft_next/<系列> 会 302 到 /data/site_draft_next/<32位id>。

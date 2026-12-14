@@ -14,7 +14,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]      # tools/draftapp/ -> 项目根
 DIST = ROOT / "dist"
 EXE = DIST / "本地轮抓.exe"
 OUT = DIST / "本地轮抓-便携版"
@@ -42,7 +42,7 @@ data\\ 目录就在 exe 旁边，删掉它等于重置。换电脑时整个文�
 
 退出
 ----
-关窗口不会退服务。要彻底退出，任务管理器结束「本地轮抓.exe」。
+关闭最后一个应用窗口约 5 秒后自动退出。
 """
 
 
@@ -65,6 +65,10 @@ def main() -> int:
         con = sqlite3.connect(f"file:{src_db.as_posix()}?mode=ro", uri=True)
         out = sqlite3.connect(dst)
         con.backup(out)
+        out.execute("DELETE FROM meta WHERE key LIKE 'replay:%' OR key LIKE 'format:%'")
+        out.execute("DELETE FROM drafts")
+        out.commit()
+        out.execute("VACUUM")
         out.close()
         con.close()
         print(f"数据库：{dst.stat().st_size / 1024:.0f} KB")

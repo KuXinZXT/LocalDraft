@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -97,15 +98,21 @@ def connect() -> sqlite3.Connection:
     return con
 
 
+@contextmanager
+def transaction():
+    with closing(connect()) as con, con:
+        yield con
+
+
 def init() -> None:
-    with connect() as con:
+    with transaction() as con:
         con.executescript(SCHEMA)
 
 
 # ---------------------------------------------------------------- 写入
 
 def upsert_set(meta: dict) -> None:
-    with connect() as con:
+    with transaction() as con:
         con.execute(
             "INSERT INTO sets(code,name,set_type,released_at,card_count,imported_at)"
             " VALUES(?,?,?,?,?,?) ON CONFLICT(code) DO UPDATE SET"
@@ -126,14 +133,14 @@ def upsert_cards(cards: list[dict]) -> int:
     sql = ("INSERT INTO cards(" + ",".join(CARD_COLS) + ") VALUES(" +
            ",".join("?" * len(CARD_COLS)) + ") ON CONFLICT(uuid) DO UPDATE SET " +
            ",".join(f"{c}=excluded.{c}" for c in CARD_COLS if c != "uuid"))
-    with connect() as con:
+    with transaction() as con:
         con.executemany(sql, rows)
     return len(rows)
 
 
 def set_image_paths(set_code: str, paths: dict[str, str]) -> int:
     """paths: uuid -> 相对路径"""
-    with connect() as con:
+    with transaction() as con:
         con.executemany("UPDATE cards SET image_path=? WHERE uuid=?",
                         [(p, u) for u, p in paths.items()])
     return len(paths)
@@ -160,13 +167,13 @@ def upsert_ratings(set_code: str, fmt: str, rows: list[dict]) -> int:
              r.get("drawn_improvement_win_rate"), r.get("avg_seen"), r.get("avg_pick"),
              r.get("pick_count"), r.get("seen_count"), r.get("game_count"), r.get("play_rate"),
              stamp) for r in rows]
-    with connect() as con:
+    with transaction() as con:
         con.executemany(sql, data)
     return len(data)
 
 
 def save_draft(draft: dict) -> None:
-    with connect() as con:
+    with transaction() as con:
         con.execute(
             "INSERT INTO drafts(id,set_code,format,started_at,finished_at,picks_json,pool_json,note)"
             " VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET"
@@ -183,24 +190,24 @@ def save_draft(draft: dict) -> None:
 # ---------------------------------------------------------------- 读取
 
 def list_sets() -> list[dict]:
-    with connect() as con:
+    with transaction() as con:
         return [dict(r) for r in con.execute("SELECT * FROM sets ORDER BY imported_at DESC")]
 
 
 def get_set(code: str) -> dict | None:
-    with connect() as con:
+    with transaction() as con:
         row = con.execute("SELECT * FROM sets WHERE code=?", (code.upper(),)).fetchone()
         return dict(row) if row else None
 
 
 def get_cards(set_code: str) -> list[dict]:
-    with connect() as con:
+    with transaction() as con:
         return [dict(r) for r in con.execute(
             "SELECT * FROM cards WHERE set_code=? ORDER BY cmc, name_en", (set_code.upper(),))]
 
 
 def get_card(set_code: str, name: str) -> dict | None:
-    with connect() as con:
+    with transaction() as con:
         row = con.execute(
             "SELECT * FROM cards WHERE set_code=? AND (name_en=? COLLATE NOCASE OR name_zh=?)",
             (set_code.upper(), name, name)).fetchone()
@@ -209,21 +216,21 @@ def get_card(set_code: str, name: str) -> dict | None:
 
 def ratings_map(set_code: str, fmt: str) -> dict[str, dict]:
     """按英文牌名（小写）索引，方便用 17Lands 牌名直接查。"""
-    with connect() as con:
+    with transaction() as con:
         rows = con.execute("SELECT * FROM ratings WHERE set_code=? AND format=?",
                            (set_code.upper(), fmt)).fetchall()
         return {(r["name"] or "").lower(): dict(r) for r in rows}
 
 
 def ratings_fetched_at(set_code: str, fmt: str) -> str | None:
-    with connect() as con:
+    with transaction() as con:
         row = con.execute("SELECT MAX(fetched_at) FROM ratings WHERE set_code=? AND format=?",
                           (set_code.upper(), fmt)).fetchone()
         return row[0] if row and row[0] else None
 
 
 def get_draft(draft_id: str) -> dict | None:
-    with connect() as con:
+    with transaction() as con:
         row = con.execute("SELECT * FROM drafts WHERE id=?", (draft_id,)).fetchone()
     if not row:
         return None
@@ -234,19 +241,19 @@ def get_draft(draft_id: str) -> dict | None:
 
 
 def list_drafts(limit: int = 50) -> list[dict]:
-    with connect() as con:
+    with transaction() as con:
         return [dict(r) for r in con.execute(
             "SELECT id,set_code,format,started_at,finished_at,note FROM drafts"
             " ORDER BY started_at DESC LIMIT ?", (limit,))]
 
 
 def set_meta(key: str, value: str) -> None:
-    with connect() as con:
+    with transaction() as con:
         con.execute("INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                     (key, value))
 
 
 def get_meta(key: str, default: str | None = None) -> str | None:
-    with connect() as con:
+    with transaction() as con:
         row = con.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
         return row[0] if row else default

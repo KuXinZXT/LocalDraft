@@ -33,7 +33,9 @@ if sys.stdout is None or sys.stderr is None:
     if sys.stderr is None:
         sys.stderr = _Null()
 
-LOG = ROOT / "data" / "app.log"
+from app.config import DATA
+
+LOG = DATA / "app.log"
 
 EDGE_CANDIDATES = [
     r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
@@ -90,22 +92,26 @@ def main() -> int:
         open_window(url, browser, no_open)
         return 0
 
-    from app.server import serve
+    from app.server import create_server, has_windows
 
-    threading.Thread(target=serve, args=(port,), daemon=True, name="http").start()
-    for _ in range(80):
-        if port_busy(port):
-            break
-        time.sleep(0.1)
-
+    httpd = create_server(port)
+    threading.Thread(target=httpd.serve_forever, daemon=True, name="http").start()
     log(f"服务已就绪 {url}")
     open_window(url, browser, no_open)
-    if no_open:
+    keep_alive = (browser or no_open) and "--exit-on-close" not in sys.argv
+    if no_open and keep_alive:
         log("已按要求不打开窗口；按 Ctrl+C 退出")
     try:
-        while True:
-            time.sleep(3600)
+        deadline = time.monotonic() + 90
+        while keep_alive or time.monotonic() < deadline:
+            if has_windows():
+                deadline = time.monotonic() + 5
+            time.sleep(0.5)
     except KeyboardInterrupt:
+        pass
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
         log("退出")
     return 0
 

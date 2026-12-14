@@ -22,7 +22,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]      # tools/draftapp/ -> 项目根
 sys.path.insert(0, str(ROOT))
 
 from app import config, l17, store  # noqa: E402
